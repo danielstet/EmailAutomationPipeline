@@ -11,6 +11,7 @@
     --line: #e2e1dc; --accent: #2a78d6; --accent-soft: #e8f1fc;
     --good: #1a7f37; --good-soft: #e6f4ea; --bad: #b3261e; --bad-soft: #fbe9e7;
     --todo: #8a5a00; --todo-soft: #fff6e0;
+    --bar-muted: #b9b8b1; --track: #efeee9;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -19,6 +20,7 @@
       --line: #34332f; --accent: #5b9bea; --accent-soft: #1e2b3b;
       --good: #57c27a; --good-soft: #17301f; --bad: #f07a70; --bad-soft: #3a1d1a;
       --todo: #f0c060; --todo-soft: #352a12;
+      --bar-muted: #5f5e58; --track: #2a2a28;
     }
   }
   * { box-sizing: border-box; }
@@ -51,6 +53,18 @@
   .todo .label { color: var(--todo); font-weight: 700; font-size: .85rem; }
   details summary { cursor: pointer; color: var(--accent); font-size: .85rem; }
   .body { white-space: pre-wrap; }
+  .lead { font-size: 1.15rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+          border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; max-width: none; }
+  .chart { margin: 0 0 16px; }
+  .chart h3 { font-size: .95rem; margin: 0 0 12px; }
+  .bar-row { display: grid; grid-template-columns: minmax(110px, 190px) 1fr 3.2em; align-items: center;
+             gap: 10px; margin: 6px 0; font-size: .92rem; }
+  .bar-track { background: var(--track); border-radius: 0 4px 4px 0; height: 20px; }
+  .bar { height: 100%; border-radius: 0 4px 4px 0; background: var(--bar-muted); min-width: 2px; }
+  .bar.chosen { background: var(--accent); }
+  .bar-row .val { text-align: right; }
+  .bar-row.is-chosen .name, .bar-row.is-chosen .val { font-weight: 700; }
+  .chart .note { margin: 10px 0 0; }
   footer { margin-top: 48px; color: var(--muted); font-size: .88rem; }
   a { color: var(--accent); }
 </style>
@@ -62,12 +76,18 @@
     <p>Our M3 model reads an incoming email's <b>subject and body</b> and predicts the department
       it belongs to: billing, sales, support, hr or unclear. Three models are compared against the
       "always support" baseline and our keyword rule, on held-out test emails only.</p>
+    <p class="lead" id="headline"></p>
     <ul class="facts" id="facts"></ul>
   </header>
 
   <h2>1. Three models vs. the baseline and our rule (test set only)</h2>
   <p class="note">Main metric: <b>macro-F1</b>, where every department counts equally, so a model can't win by
     only getting <i>support</i> right. Accuracy is shown for reference. F1 per department on the right.</p>
+  <figure class="card chart" id="chart" aria-label="Macro-F1 on the test set for each approach">
+    <h3>Macro-F1 on the test set (higher is better, 1.0 = perfect)</h3>
+    <div id="bars"></div>
+    <figcaption class="note">The chosen model is in blue. The table below has the exact numbers and the score for each department.</figcaption>
+  </figure>
   <div class="card scroll"><table id="results"></table></div>
   <p class="note" id="rule-words"></p>
 
@@ -146,6 +166,27 @@
    [data.departments.length, "departments predicted"],
    [data.chosen, "chosen model"]].forEach(([v, l]) => {
     const li = el("li"); li.append(el("b", v), el("span", l)); facts.append(li);
+  });
+
+  // Headline (plain-language summary)
+  const chosenRow = data.results.find(r => r.name === data.chosen);
+  const baseRow = data.results.find(r => r.kind === "baseline");
+  const hl = document.getElementById("headline");
+  hl.append(el("b", data.chosen + " sends " + pct(chosenRow.test_accuracy) + " of test emails to the right department"),
+            document.createTextNode(", against " + pct(baseRow.test_accuracy) + " if everything goes to support. More importantly, it also routes the small departments: macro-F1 " +
+              f2(chosenRow.test_macro_f1) + " vs. " + f2(baseRow.test_macro_f1) + "."));
+
+  // Bar chart of macro-F1 (one series; the chosen model highlighted)
+  const bars = document.getElementById("bars");
+  data.results.forEach(r => {
+    const isChosen = r.name === data.chosen;
+    const row = el("div", undefined, "bar-row" + (isChosen ? " is-chosen" : ""));
+    const track = el("div", undefined, "bar-track");
+    const bar = el("div", undefined, "bar" + (isChosen ? " chosen" : ""));
+    bar.style.width = (r.test_macro_f1 * 100).toFixed(1) + "%";
+    track.append(bar);
+    row.append(el("span", r.name, "name"), track, el("span", f2(r.test_macro_f1), "val num"));
+    bars.append(row);
   });
 
   // Results table
