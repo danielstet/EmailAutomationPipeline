@@ -2,10 +2,14 @@ site_name: Email Automation Pipeline
 site_description: Local mail server + LangGraph/LangChain/Ollama pipeline for automated email triage
 repo_url: https://github.com/danielstet/EmailAutomationPipeline
 
-# Not a real page — just the source for the abbreviations glossary, appended
-# into every page via pymdownx.snippets below. Exclude it from the nav/search.
+# includes/: not a real page, just the source for the abbreviations glossary,
+# appended into every page via pymdownx.snippets below.
+# index.html + .nojekyll: the M3 results page served by GitHub Pages from docs/
+# (not part of the MkDocs site, whose home page is index.md).
 exclude_docs: |
   includes/
+  /index.html
+  /.nojekyll
 
 theme:
   name: material

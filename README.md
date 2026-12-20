@@ -164,6 +164,28 @@ we'll measure accuracy per department and macro-F1.
 The Streamlit dashboard (`app.py`) from the first version of M2 is no longer
 part of the submission. It will come back when there is a model to show.
 
+## M3: department model
+
+**Results page:** <https://danielstet.github.io/EmailAutomationPipeline/>
+(served by GitHub Pages from [`docs/index.html`](docs/index.html)).
+**Notebook:** [`model.ipynb`](model.ipynb): it trains the models, runs the
+honest check and writes the results into the page.
+
+We predict `department` from the email's subject and body, on the 16,338
+labelled emails (80% train / 20% test, stratified, seed 42). Test set only:
+
+| Approach | Macro-F1 | Accuracy |
+|---|---|---|
+| Baseline: always `support` | 0.18 | 78.5% |
+| Our keyword rule (built from train) | 0.33 | 83.9% |
+| Logistic Regression (TF-IDF) | 0.65 | 84.1% |
+| **Linear SVM (TF-IDF)** | **0.76** | **91.3%** |
+| Complement Naive Bayes (TF-IDF) | 0.35 | 84.5% |
+
+- **Overfitting:** Linear SVM scores 0.998 on its training emails and 0.765 on the test emails; cross-validation on train alone (0.718) predicted the test score.
+- **Leakage:** the agent's `reply` is written after routing, so it's never an input; adding it would inflate macro-F1 to 0.813.
+- **The 30 rows on the page** are 6 random test emails per department (seed 42), decided before seeing results, because `hr` and `unclear` are too rare for a plain random draw.
+
 ## What the system shows
 
 There's no end-user app. The "screens" are where you watch and verify the system working:
@@ -216,20 +238,22 @@ We divide the work **by timeline**, finishing each phase before the next:
 
 | What | Why | Install |
 |---|---|---|
-| Python 3.11+ | EDA notebook, pipeline, docs | `pip install -r requirements.txt` (Jupyter, pandas, LangGraph, LangChain, Ollama client, LangSmith, Langfuse, MkDocs Material) |
+| Python 3.11+ | Notebooks, pipeline, docs | `pip install -r requirements.txt` (Jupyter, pandas, scikit-learn, LangGraph, LangChain, Ollama client, LangSmith, Langfuse, MkDocs Material) |
 | Docker (with Compose) | Mail server (docker-mailserver), webmail (Roundcube), TLS cert generation (`smallstep/step-ca`) | [Docker Desktop](https://www.docker.com/products/docker-desktop/) |
 | Ollama | Runs the local AI models | [ollama.com](https://ollama.com/), then `ollama pull <model>` |
 | Hosts-file entry | `mail.localmail.test` → `127.0.0.1` | See the full documentation |
 
-**The EDA notebook.** Only Python is needed; the data is already in the
-repo. Tested from a fresh virtual environment on Python 3.14 with
-*Restart & Run All*:
+**The notebooks** (`eda.ipynb` for M2, `model.ipynb` for M3). Only Python is
+needed; the data is already in the repo. Both tested from a fresh virtual
+environment (Python 3.13) with *Restart & Run All*; run them from the repo
+root:
 
 ```bash
 python -m venv .venv
 .venv\Scripts\activate          # Windows; on macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 jupyter notebook eda.ipynb      # then Kernel → Restart & Run All
+jupyter notebook model.ipynb    # same; its last cell updates docs/index.html
 ```
 
 To rebuild the dataset from the raw Kaggle files (see `data/README.md`):

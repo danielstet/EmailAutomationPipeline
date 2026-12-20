@@ -15,6 +15,8 @@ automation → UI last.
 - **LangSmith / Langfuse** for tracing every run
 - **docker-mailserver** (Postfix + Dovecot) as the fake company's mail server; Roundcube for viewing mailboxes
 - **Jupyter** (`eda.ipynb`): the M2 deliverable, an EDA notebook on `data/emails_clean.csv` (four questions: column types, quality, distributions, correlation/leakage; a conclusion cell under every chart; insight + baselines at the top). Must pass Restart & Run All.
+- **scikit-learn** (`model.ipynb`): the M3 deliverable. Department model from `subject` + `body` only, on the 16,338 labelled rows, 80/20 stratified split, seed 42. Baseline, keyword rule (words picked from train only) and 3 TF-IDF models (Logistic Regression, Linear SVM, Complement Naive Bayes). The last cell writes the results as JSON into `docs/index.html` (the `m3-data` script block); never edit that block by hand. Must pass Restart & Run All.
+- **GitHub Pages** serves `docs/index.html` (from `main`, `/docs`). `docs/.nojekyll` stops Jekyll from building the MkDocs `.md` files; `mkdocs.yml` excludes `index.html`. The page's "chosen model" and "what we see" sections are written by the team, not by Claude.
 - **Streamlit** (`app.py`): the earlier M2 dashboard, no longer required (course update 24/11); it returns once there's a model to show
 
 ## Data
@@ -71,6 +73,8 @@ Kaggle datasets plus synthetic emails, sent into the mail server
   needs the raw Kaggle CSV.
 - Main metrics for M3: department → macro-F1 (baseline 0.18), spam → precision, beat 27.9% (rule "body under 200 chars = spam", catches 99.5% of spam; "always not spam" flags nothing so its precision is meaningless), accuracy above 88.5%.
 - Full EDA conclusions: `docs/data/eda-conclusions.md` (keep in sync with the notebook).
+- **M3 results (test set):** Linear SVM macro-F1 0.765 / accuracy 91.3%, Logistic Regression 0.653, Complement NB 0.347, keyword rule 0.334, baseline 0.176. Linear SVM overfits (train 0.998, CV 0.718 predicts test). Its mistakes almost all go *into* `support`. The keyword rule finds no specific words for `sales` or `unclear`. Adding `reply` (leak) would inflate macro-F1 to 0.813.
+- **The 30 page rows are stratified (6 per department)**, so they over-represent the hard small departments: the chosen model gets 18/30 there vs. 91.3% on the full test set.
 - Licenses: CC BY 4.0 (IT tickets), CC BY-SA 4.0 (spam: keep share-alike),
   CC0 (support tickets).
 
@@ -82,6 +86,7 @@ forward, escalate).
 ## File structure
 - `README.md`: M1 project definition (keep it short; details go in `docs/`)
 - `eda.ipynb`: M2 EDA notebook (run from the repo root)
+- `model.ipynb`: M3 model notebook (run from the repo root); results page `docs/index.html`
 - `app.py`: Streamlit dashboard (not part of M2 anymore); `requirements.txt` has pinned versions
 - `data/`: data notes, the cleaned dataset and its histogram, small samples; raw Kaggle downloads are gitignored
 - `scripts/`: data preparation (`build_dataset.py`)
