@@ -7,9 +7,17 @@ This file is the hand-off between the two of us (and our Claude sessions). If yo
 Claude: read `CLAUDE.md` first, then this file, then do the tasks for the person
 you're working with. Tick a box only after its check has passed.
 
-## Where things stand (19/12)
+## Where things stand (20/12)
 
-Branch `m3-model`, pull request **"M3: department model and results page"**:
+- **PR #1 "M3: department model and results page" is approved by Daniel and merged into `main`** (20/12).
+- **The page is live:** <https://danielstet.github.io/EmailAutomationPipeline/> (GitHub Pages from
+  `main` / `/docs`). Checked in a fresh browser: 5 approaches in the table, 30 rows, 12 marked wrong,
+  chart and headline shown, no errors.
+- Daniel re-ran `model.ipynb` in a fresh venv (commit `c46acc8` on `main`): no error cells, results
+  identical, only the "generated" date changed.
+- Still open: Or's own wording of sections 2 and 4 (new branch + PR), the demo, both Moodle links.
+
+What's on `main`:
 
 - `model.ipynb`: baseline, keyword rule and three TF-IDF models (Logistic Regression,
   Linear SVM, Complement Naive Bayes) for `department`, test set only. Honest check
@@ -36,21 +44,25 @@ Branch `m3-model`, pull request **"M3: department model and results page"**:
 Your role is graded on: **the table, the 30 rows, the honest check** (Data) and
 **the notebook running end to end** (Developer).
 
-- [ ] **Review the pull request** and check the honest check sentences in `model.ipynb`
+- [x] **Review the pull request** and check the honest check sentences in `model.ipynb`
       section 4 and the 30 rows on the page. Push any fixes from your account to `m3-model`.
       *Check:* the numbers in each written conclusion match the table above it.
-- [ ] **Run the notebook yourself and commit the result** (your Developer evidence).
+- [x] **Run the notebook yourself and commit the result** (your Developer evidence).
       In a fresh venv: `pip install -r requirements.txt`, then `jupyter notebook model.ipynb`
       → Kernel → *Restart & Run All*.
       *Check:* no error cell; `git diff docs/index.html` shows only the "generated" date
       changing. Commit `model.ipynb` + `docs/index.html` to `m3-model`.
-- [ ] **Approve and merge the pull request** into `main` (the brief requires a teammate's approval).
+      *Done 20/12 (`c46acc8`), committed straight to `main` after the merge.*
+- [x] **Approve and merge the pull request** into `main` (the brief requires a teammate's approval).
       *Check:* the PR shows your approval before the merge.
-- [ ] **Turn on GitHub Pages** (only the repo owner can): Settings → Pages →
+      *Done 20/12. Note: the approval (18:31 UTC) came 5 minutes after the merge (18:26); the PR
+      still shows "Approved". For the next PR: approve first, then merge.*
+- [x] **Turn on GitHub Pages** (only the repo owner can): Settings → Pages →
       *Deploy from a branch* → `main` / `/docs` → Save.
       *Check:* after 1–2 minutes <https://danielstet.github.io/EmailAutomationPipeline/>
       opens the page from a private/incognito window, with the table and 30 rows filled in
       (not "Run model.ipynb to fill in the results").
+      *Done: live, built from `c46acc8`.*
 - [ ] **Paste the page link into Moodle** before 23/12 14:00.
 
 ## Or (Product, UX / UI)
@@ -60,6 +72,7 @@ to the reader** (UX / UI).
 
 - [x] Sections 2 and 4 of the page (choice + explanation) written.
 - [ ] **Read sections 2 and 4 and make them yours:** you'll be asked about them in the demo.
+      Do it on a new branch from `main` and open a PR for Daniel to approve (approve, *then* merge).
 - [ ] **Final read of the page** on the live link, on a laptop and on a phone.
       *Check:* every number on the page matches `model.ipynb`; nothing scrolls sideways on the phone.
 - [ ] **Prepare the demo** (3 minutes): open the live page → the table (why Linear SVM) →
