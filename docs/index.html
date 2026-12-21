@@ -94,14 +94,14 @@
   <h2>2. The model we chose, and why</h2>
   <!-- TEAM-WRITTEN: replace the paragraph below with your own choice and reasoning. -->
   <div class="card" dir="auto">
-    <p><b>We chose the Linear SVM.</b> It has the best macro-F1 on the test set (0.76, against 0.18 for the
+    <p><b>We chose Linear SVM.</b> We chose it because it has the best macro-F1 score on the test set (0.76, against 0.18 for the
       baseline and 0.33 for our keyword rule), and it is the best model in <i>every</i> department, including
-      the small ones the operations manager cares about: sales 0.69, hr 0.72, unclear 0.67.</p>
-    <p>We picked it by cross-validation on the training set (0.72, also the best), before looking at the
+      the small departments the operations managers care about most: sales 0.69, hr 0.72, unclear 0.67.</p>
+    <p>We picked it by cross-validating on the training set (0.72, also the best), before looking at the
       test set, so the test number confirms the choice instead of making it.</p>
     <p>Two more reasons fit our users. When it sends an email to a small department it is usually right
       (precision 0.82–0.91), and when it is unsure it falls back to <i>support</i>, which is a staffed shared
-      inbox, so a mistake means a short delay rather than a lost email. It is also tiny and fast, and runs on
+      inbox, so a mistake means a short delay rather than a lost email. It runs on
       the company's own machine, so no email leaves the company.</p>
     <p>Our rule did not beat it: no word was specific enough for sales or unclear, so the rule can never
       route those departments at all.</p>
@@ -115,12 +115,11 @@
   <h2>4. What we see</h2>
   <!-- TEAM-WRITTEN: replace the paragraph below with your own explanation. -->
   <div class="card" dir="auto">
-    <p><b>The 30 rows look much worse than the full test set: 18 of 30 right (60%), against 91.3%.</b> That is
-      the way we drew them, not a different model. We took 6 emails from each department, so 24 of the 30 come
+    <p><b>The 30 rows look much worse than the full test set: 18 of 30 right (60%), against 91.3%.</b> We took 6 emails from each department, so 24 of the 30 come
       from the four small departments, which are only 21.5% of the real test set and are exactly where the model
       is weakest. By department it got support 6/6, hr 4/6, billing 3/6, unclear 3/6 and sales 2/6. Weighting
-      these by how common each department really is gives about 89%, close to the 91.3% on all 3,268 test emails.
-      So the 30 rows don't contradict the big number; they zoom in on the hard part of it.</p>
+      these by how common each department really is gives about 89%, very close to the 91.3% on all 3,268 test emails.
+      The 30 rows we chose don't contradict the big number; they focus in on the hard part of it.</p>
     <p>The pattern is clear: <b>11 of the 12 mistakes were sent to support.</b> The model doesn't confuse small
       departments with each other; when it isn't sure, it falls back to the biggest one.</p>
     <p><b>One mistake, row 17:</b> "Performance Issue with Data Analysis Tool": <i>"The data analysis tool is
