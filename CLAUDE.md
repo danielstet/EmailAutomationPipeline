@@ -17,7 +17,7 @@ automation → UI last.
 - **Jupyter** (`eda.ipynb`): the M2 deliverable, an EDA notebook on `data/emails_clean.csv` (four questions: column types, quality, distributions, correlation/leakage; a conclusion cell under every chart; insight + baselines at the top). Must pass Restart & Run All.
 - **scikit-learn** (`model.ipynb`): the M3 deliverable. Department model from `subject` + `body` only, on the 16,338 labelled rows, 80/20 stratified split, seed 42. Baseline, keyword rule (words picked from train only) and 3 TF-IDF models (Logistic Regression, Linear SVM, Complement Naive Bayes). The last cell writes the results as JSON into `docs/index.html` (the `m3-data` script block); never edit that block by hand. Must pass Restart & Run All.
 - **GitHub Pages** serves `docs/index.html` (from `main`, `/docs`). `docs/.nojekyll` stops Jekyll from building the MkDocs `.md` files; `mkdocs.yml` excludes `index.html`. The page's "chosen model" and "what we see" sections are written by the team, not by Claude.
-- **Streamlit** (`app.py`): the earlier M2 dashboard, no longer required (course update 24/11); it returns once there's a model to show
+- **Streamlit** (`app.py`): the app, built for the 5-minute demo day (6/1). Tab 1: the M3 department model (trained at startup exactly as in `model.ipynb`, same split and seed, so its scores match the page). Example emails we wrote (4 it routes right, 1 "hard case" it gets wrong) or a pasted email → the next step: forward to `<dept>@localmail.test`, or "hand to a person" when the top SVM score is under `NOT_SURE` = 0.1 (picked by 5-fold CV on train only; on test 13.0% go to a person and forwarded ones are 94.8% right) or the department is `unclear`. The result sits beside the form so it is on screen after Route. Nothing is sent yet. On natural, non-dataset emails the raw model is much weaker than 91.3% (5 of 16 we tried); most of its misses score under 0.1 and go to a person. Never demo an email you have not tried first. Tab 2: the M2 data dashboard. No spam model or auto-reply yet. `.streamlit/config.toml` hides the Deploy toolbar
 
 ## Data
 Unstructured email, not a fixed table. Each message is parsed into `from`,
@@ -87,7 +87,9 @@ forward, escalate).
 - `README.md`: M1 project definition (keep it short; details go in `docs/`)
 - `eda.ipynb`: M2 EDA notebook (run from the repo root)
 - `model.ipynb`: M3 model notebook (run from the repo root); results page `docs/index.html`
-- `app.py`: Streamlit dashboard (not part of M2 anymore); `requirements.txt` has pinned versions
+- `app.py`: Streamlit app (department model with forward / hand-to-a-person step, plus the data dashboard tab); `requirements.txt` has pinned versions
+- `demo-script.md`: the 5-minute demo-day script (who says what, the tested emails, plan B) and five expected questions with answers. Keep its numbers in sync with the app and the README "Status" section
+- `docs/images/`: README screenshots of the app
 - `data/`: data notes, the cleaned dataset and its histogram, small samples; raw Kaggle downloads are gitignored
 - `scripts/`: data preparation (`build_dataset.py`)
 - `mailserver/`: docker compose setup for the mail server; 6 test accounts (`inbox@`, `billing@`, `sales@`, `support@`, `hr@`, `marketing@` on `localmail.test`)
@@ -95,4 +97,4 @@ forward, escalate).
 
 ## Conventions
 - Keep secrets (API keys, `.env`) out of git.
-- Local network only: nothing here is hardened for the public internet.
+- Local network only: nothing here is hardened for the public internet. Exception: `app.py` may run on Streamlit Community Cloud for the demo (no secrets, sends nothing, reads only the committed dataset). The mail server stays local.

@@ -1,0 +1,11 @@
+# Blue accent (matches the results page) instead of Streamlit's default red.
+# Set per base theme so the light / dark switch keeps working.
+[theme.light]
+primaryColor = "#2a78d6"
+
+[theme.dark]
+primaryColor = "#2a78d6"
+
+# Hide the Deploy button and developer menu, so the demo shows only the app.
+[client]
+toolbarMode = "viewer"
