@@ -138,13 +138,20 @@ st.caption(
 
 def load_example(name: str) -> None:
     meant, subject, body = EXAMPLES[name]
+    # Fill the boxes only; the Route button gives the answer.
     st.session_state.update(
-        subject=subject, body=body, meant_for=meant, example_text=subject + "\n" + body, routed=True
+        subject=subject, body=body, meant_for=meant, example_text=subject + "\n" + body,
+        routed_text=None,
     )
 
 
+def current_text() -> str:
+    return st.session_state.get("subject", "") + "\n" + st.session_state.get("body", "")
+
+
 def mark_routed() -> None:
-    st.session_state["routed"] = True
+    # Remember exactly what was routed; if the text changes, the old answer disappears.
+    st.session_state["routed_text"] = current_text()
 
 
 example_cols = st.columns(len(EXAMPLES) + 1)
@@ -160,8 +167,8 @@ st.text_input("Subject", key="subject", placeholder="e.g. Invoice for March is w
 st.text_area("Body", key="body", height=140, placeholder="Paste the email text here")
 st.button("Route this email", type="primary", on_click=mark_routed)
 
-if st.session_state.get("routed"):
-    text = st.session_state.get("subject", "") + "\n" + st.session_state.get("body", "")
+text = current_text()
+if st.session_state.get("routed_text") == text:
     if not text.strip():
         st.warning("Paste a subject or a body first.")
     else:
