@@ -162,7 +162,7 @@ we'll measure accuracy per department and macro-F1.
 5. **The department signal is in the words** ("billing" in 37% of billing mail, "employee" in 15% of hr mail). Billing words appear in exactly 0% of other mail, which suggests the text was generated from the label (see "How the labels were made" above), so billing routing will look easier here than on real mail.
 
 The Streamlit app (`app.py`, run with `streamlit run app.py`) is back with the
-M3 model: paste an email, or load a test email the model never saw, and it
+M3 model: paste an email, or load one of the example emails we wrote, and it
 shows the department and the words that decided it. Below that is the M2 data
 dashboard. Spam and the reply / forward / escalate step are not in it yet.
 

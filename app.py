@@ -26,6 +26,27 @@ SOURCES = {
 BLUE, ORANGE = "#2a78d6", "#eb6834"
 SEED = 42  # same split and seed as model.ipynb
 
+# Example emails we wrote (not from the dataset): button label -> (meant for, subject, body).
+# Each one is clear to a person; the model routes the first four right. The last is a
+# known miss: it reads money words and says billing, where a person would say sales.
+EXAMPLES = {
+    "billing": ("billing", "Invoice shows the wrong amount",
+                "Our latest invoice shows a higher amount than our plan. "
+                "Please check the billing and correct it."),
+    "sales": ("sales", "Request for a product demo",
+              "We are evaluating tools for our company and would like a demo of your "
+              "platform and a quote before we decide to purchase."),
+    "hr": ("hr", "Onboarding for two new employees",
+           "Two new employees start on Monday. Please prepare their contracts, "
+           "accounts and onboarding plan."),
+    "support": ("support", "App crashes when uploading files",
+                "The application crashes every time I upload a large file. "
+                "I reinstalled it but the problem continues."),
+    "A hard case": ("sales", "Pricing for 50 users",
+                    "Hi, we are a team of 50 and are interested in your project management "
+                    "platform. Could you send pricing for the annual plan and any volume discount?"),
+}
+
 st.set_page_config(page_title="Email Router", page_icon="📧", layout="wide")
 
 
@@ -60,9 +81,7 @@ def train_router():
         "base_macro_f1": f1_score(test["department"], [always] * len(test), average="macro", zero_division=0),
         "n_test": len(test),
     }
-    # One unseen test email per department, drawn with the fixed seed (not picked by hand).
-    examples = test.groupby("department").sample(n=1, random_state=SEED)
-    return model, scores, examples
+    return model, scores
 
 
 def mask(text: str) -> str:
@@ -86,7 +105,7 @@ def route(model, text: str):
 
 emails = load()
 labelled_all = emails[emails["department"] != NO_LABEL]
-router, router_scores, router_examples = train_router()
+router, router_scores = train_router()
 # Departments that actually have emails (marketing has none yet).
 DATA_DEPTS = [d for d in DEPARTMENTS if (labelled_all["department"] == d).any()]
 MISSING_DEPTS = [d for d in DEPARTMENTS if d not in DATA_DEPTS]
@@ -112,16 +131,15 @@ st.caption(
 # --- Try it -------------------------------------------------------------------
 st.subheader("Try it: where should this email go?")
 st.caption(
-    "Paste an email, or load a test email the model never saw. Department only for now: "
+    "Paste an email, or load one of our examples. Department only for now: "
     "the spam filter and the reply / forward / escalate step come next."
 )
 
 
-def load_example(dept: str) -> None:
-    row = router_examples[router_examples["department"] == dept].iloc[0]
+def load_example(name: str) -> None:
+    meant, subject, body = EXAMPLES[name]
     st.session_state.update(
-        subject=mask(row["subject"]), body=mask(row["body"]), real_label=dept,
-        example_text=mask(row["subject"]) + "\n" + mask(row["body"]), routed=True,
+        subject=subject, body=body, meant_for=meant, example_text=subject + "\n" + body, routed=True
     )
 
 
@@ -129,10 +147,14 @@ def mark_routed() -> None:
     st.session_state["routed"] = True
 
 
-example_cols = st.columns(len(router_examples) + 1)
+example_cols = st.columns(len(EXAMPLES) + 1)
 example_cols[0].markdown("**Load an example:**")
-for col, dept in zip(example_cols[1:], router_examples["department"]):
-    col.button(dept, on_click=load_example, args=(dept,), width="stretch")
+for col, name in zip(example_cols[1:], EXAMPLES):
+    col.button(name, on_click=load_example, args=(name,), width="stretch")
+st.caption(
+    "Examples we wrote to show each department, plus one the model gets wrong. "
+    f"The model's measured accuracy is the {s['accuracy']:.1%} above."
+)
 
 st.text_input("Subject", key="subject", placeholder="e.g. Invoice for March is wrong")
 st.text_area("Body", key="body", height=140, placeholder="Paste the email text here")
@@ -153,9 +175,16 @@ if st.session_state.get("routed"):
             if top_score < 0:
                 st.info("No department fits clearly, so this is the closest guess.")
             if st.session_state.get("example_text") == text:
-                real = st.session_state["real_label"]
-                verdict = "right ✓" if real == dept else "wrong ✗"
-                st.markdown(f"**Real label:** {real}. The model was {verdict}")
+                meant = st.session_state["meant_for"]
+                article = "an" if meant in ("hr", "unclear") else "a"
+                if meant == dept:
+                    st.markdown(f"**We wrote this as {article} {meant} email.** The model got it right ✓")
+                else:
+                    st.markdown(
+                        f"**We wrote this as {article} {meant} email.** The model got it wrong ✗: it sees "
+                        f"words it learned for {dept}. It learned from helpdesk tickets, not real "
+                        "customer mail, which is why the next step is testing on real email."
+                    )
 
 st.divider()
 st.subheader("What's in the inbox")
