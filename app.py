@@ -160,17 +160,21 @@ def mark_routed() -> None:
 def show_result(text: str) -> None:
     dept, runner_up, top_score, why = route(router, text)
     to_person = top_score < NOT_SURE or dept == "unclear"
+    step_help = (
+        f"Forward when the model is sure (top score {NOT_SURE} or more) and the email has a team. "
+        "Otherwise a person reads it, so a wrong guess does not reach the wrong team."
+    )
     if top_score < NOT_SURE:
-        st.metric("Next step", "Hand to a person")
+        st.metric("Next step", "Hand to a person", help=step_help)
         st.markdown(
             f"**Not sure.** Its best guess is **{dept}**, but the score is low, so a person "
             "decides instead of the email landing in the wrong team."
         )
     elif dept == "unclear":
-        st.metric("Next step", "Hand to a person")
+        st.metric("Next step", "Hand to a person", help=step_help)
         st.markdown("**A general question** with no team of its own, so a person answers it.")
     else:
-        st.metric("Next step", f"Forward to {dept}")
+        st.metric("Next step", f"Forward to {dept}", help=step_help)
         st.markdown(f"To `{dept}@{MAIL_DOMAIN}`")
     if why:
         st.markdown(f"**Words that point to {dept}:** " + ", ".join(f"`{w}`" for w in why))
@@ -203,13 +207,25 @@ with route_tab:
     example_cols = st.columns(len(EXAMPLES) + 1)
     example_cols[0].markdown("**Load an example:**")
     for col, name in zip(example_cols[1:], EXAMPLES):
-        col.button(name, on_click=load_example, args=(name,), width="stretch")
+        col.button(
+            name, on_click=load_example, args=(name,), width="stretch",
+            help="Fills in an email we wrote. Press Route to see where it goes.",
+        )
 
     form_col, result_col = st.columns([3, 2], gap="large")
     with form_col:
-        st.text_input("Subject", key="subject", placeholder="e.g. Invoice for March is wrong")
-        st.text_area("Body", key="body", height=120, placeholder="Paste the email text here")
-        st.button("Route this email", type="primary", on_click=mark_routed)
+        st.text_input(
+            "Subject", key="subject", placeholder="e.g. Invoice for March is wrong",
+            help="The email's subject line, in English. Can be empty: about 1 in 6 work emails has none.",
+        )
+        st.text_area(
+            "Body", key="body", height=120, placeholder="Paste the email text here",
+            help="The text of the email, in English. The model reads the words of the subject and body only.",
+        )
+        st.button(
+            "Route this email", type="primary", on_click=mark_routed,
+            help="Shows the next step for this email and the words that decided it.",
+        )
     with result_col, st.container(border=True):
         text = current_text()
         if st.session_state.get("routed_text") != text:

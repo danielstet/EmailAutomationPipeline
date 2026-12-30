@@ -2,6 +2,25 @@
 
 **An AI automation system that does a company's repetitive email work: it filters spam, routes each message to the right department, and answers what it can, all on local Ollama models.**
 
+## Status: what works today (demo day, 6/1)
+
+The rest of this README is the plan we set in M1. Here is how far we got.
+
+**Works today: the Email Router app** (`streamlit run app.py`). Paste an email, or load one of our examples, and it either forwards it to the right team's mailbox or, when the model is not sure, hands it to a person. It also shows the words that decided it.
+
+| Clear email: forwarded to billing | Confusing email: handed to a person |
+|---|---|
+| ![The app forwards a wrong-invoice email to billing](docs/images/app-forward.png) | ![The app hands a pricing question to a person](docs/images/app-person.png) |
+
+- **The model:** TF-IDF + Linear SVM on the subject and body ([`model.ipynb`](model.ipynb)). On 3,268 test emails it never saw, 91.3% go to the right team (sending everything to support: 78.5%). When it is not sure (13.0% of them), a person gets the email, and the ones it forwards are 94.8% right. Results page: <https://danielstet.github.io/EmailAutomationPipeline/>.
+- **The data:** 34,801 cleaned emails from three Kaggle datasets ([`eda.ipynb`](eda.ipynb), [`data/`](data/)).
+- **The mail server:** a fake company with six mailboxes ([`mailserver/`](mailserver/)).
+- **Demo script and expected questions:** [`demo-script.md`](demo-script.md).
+
+**The limit:** the model learned from helpdesk tickets, not customer email. On 16 emails we wrote like customers do, 4 went to the right team, 9 to a person and 3 to the wrong team. The 91.3% is optimistic for real mail.
+
+**Not built yet** (the plan below): sending through the mail server, the spam filter, auto-replies, and the Ollama / LangGraph pipeline to compare against this model.
+
 ## Project sentence
 
 **Start-ups and small companies** suffer from **expensive employee time being

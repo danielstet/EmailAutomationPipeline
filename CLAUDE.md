@@ -88,6 +88,8 @@ forward, escalate).
 - `eda.ipynb`: M2 EDA notebook (run from the repo root)
 - `model.ipynb`: M3 model notebook (run from the repo root); results page `docs/index.html`
 - `app.py`: Streamlit app (department model with forward / hand-to-a-person step, plus the data dashboard tab); `requirements.txt` has pinned versions
+- `demo-script.md`: the 5-minute demo-day script (who says what, the tested emails, plan B) and five expected questions with answers. Keep its numbers in sync with the app and the README "Status" section
+- `docs/images/`: README screenshots of the app
 - `data/`: data notes, the cleaned dataset and its histogram, small samples; raw Kaggle downloads are gitignored
 - `scripts/`: data preparation (`build_dataset.py`)
 - `mailserver/`: docker compose setup for the mail server; 6 test accounts (`inbox@`, `billing@`, `sales@`, `support@`, `hr@`, `marketing@` on `localmail.test`)
@@ -95,4 +97,4 @@ forward, escalate).
 
 ## Conventions
 - Keep secrets (API keys, `.env`) out of git.
-- Local network only: nothing here is hardened for the public internet.
+- Local network only: nothing here is hardened for the public internet. Exception: `app.py` may run on Streamlit Community Cloud for the demo (no secrets, sends nothing, reads only the committed dataset). The mail server stays local.
