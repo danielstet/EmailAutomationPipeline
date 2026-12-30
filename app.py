@@ -25,10 +25,16 @@ SOURCES = {
 # Chart colours (validated categorical palette, slots 1 and 2).
 BLUE, ORANGE = "#2a78d6", "#eb6834"
 SEED = 42  # same split and seed as model.ipynb
+# Under this top score the model is not sure, so a person gets the email. Picked on the
+# training data only (5-fold cross-validation): 0.1 hands ~15% of train emails to a
+# person, and the ones it forwards are ~94% right. The test numbers are computed below.
+NOT_SURE = 0.1
+MAIL_DOMAIN = "localmail.test"  # the fake company's mail server (mailserver/)
 
 # Example emails we wrote (not from the dataset): button label -> (meant for, subject, body).
 # Each one is clear to a person; the model routes the first four right. The last is a
-# known miss: it reads money words and says billing, where a person would say sales.
+# known miss: it reads money words and leans to billing, where a person would say sales,
+# but its score is under NOT_SURE, so it goes to a person.
 EXAMPLES = {
     "billing": ("billing", "Invoice shows the wrong amount",
                 "Our latest invoice shows a higher amount than our plan. "
@@ -72,6 +78,7 @@ def train_router():
         LinearSVC(class_weight="balanced", random_state=SEED),
     ).fit(train["text"], train["department"])
     pred = model.predict(test["text"])
+    sure = model.decision_function(test["text"]).max(axis=1) >= NOT_SURE
     always = train["department"].mode()[0]
     scores = {
         "accuracy": accuracy_score(test["department"], pred),
@@ -80,6 +87,8 @@ def train_router():
         "base_accuracy": (test["department"] == always).mean(),
         "base_macro_f1": f1_score(test["department"], [always] * len(test), average="macro", zero_division=0),
         "n_test": len(test),
+        "to_person": 1 - sure.mean(),
+        "forwarded_right": (pred[sure] == test["department"].to_numpy()[sure]).mean(),
     }
     return model, scores
 
@@ -110,29 +119,23 @@ router, router_scores = train_router()
 DATA_DEPTS = [d for d in DEPARTMENTS if (labelled_all["department"] == d).any()]
 MISSING_DEPTS = [d for d in DEPARTMENTS if d not in DATA_DEPTS]
 
-# --- Header + result ----------------------------------------------------------
+# --- Header -------------------------------------------------------------------
 s = router_scores
 st.title("📧 Email Router")
 st.markdown(
-    "#### Sends every incoming email to the right team, for start-ups that want to stop "
-    "sorting the shared inbox by hand."
+    "#### Reads each incoming email and sends it to the right team, or to a person when it is "
+    "not sure. For start-ups that want to stop sorting the shared inbox by hand."
 )
 st.success(
-    f"**Our model sends {s['accuracy']:.1%} of emails to the right department.** "
-    f"Sending everything to {s['always']} gets {s['base_accuracy']:.1%}, but never reaches "
-    "billing, sales, hr or unclear. Counting all five departments equally (macro-F1), the "
-    f"model scores {s['macro_f1']:.2f} against {s['base_macro_f1']:.2f}."
+    f"**{s['accuracy']:.1%} of emails go to the right team.** "
+    f"Sending everything to {s['always']} gets {s['base_accuracy']:.1%}."
 )
 st.caption(
-    f"Measured on {s['n_test']:,} test emails the model never saw. Full results: "
-    "[results page](https://danielstet.github.io/EmailAutomationPipeline/)."
-)
-
-# --- Try it -------------------------------------------------------------------
-st.subheader("Try it: where should this email go?")
-st.caption(
-    "Paste an email, or load one of our examples. Department only for now: "
-    "the spam filter and the reply / forward / escalate step come next."
+    f"Measured on {s['n_test']:,} test emails the model never saw. When it is not sure "
+    f"({s['to_person']:.1%} of them), a person gets the email, and the ones it forwards are "
+    f"{s['forwarded_right']:.1%} right. Counting the five departments equally (macro-F1): "
+    f"{s['macro_f1']:.2f} against {s['base_macro_f1']:.2f}. Spam filtering comes next. "
+    "Full results: [results page](https://danielstet.github.io/EmailAutomationPipeline/)."
 )
 
 
@@ -154,154 +157,178 @@ def mark_routed() -> None:
     st.session_state["routed_text"] = current_text()
 
 
-example_cols = st.columns(len(EXAMPLES) + 1)
-example_cols[0].markdown("**Load an example:**")
-for col, name in zip(example_cols[1:], EXAMPLES):
-    col.button(name, on_click=load_example, args=(name,), width="stretch")
-st.caption(
-    "Examples we wrote to show each department, plus one the model gets wrong. "
-    f"The model's measured accuracy is the {s['accuracy']:.1%} above."
-)
-
-st.text_input("Subject", key="subject", placeholder="e.g. Invoice for March is wrong")
-st.text_area("Body", key="body", height=140, placeholder="Paste the email text here")
-st.button("Route this email", type="primary", on_click=mark_routed)
-
-text = current_text()
-if st.session_state.get("routed_text") == text:
-    if not text.strip():
-        st.warning("Paste a subject or a body first.")
+def show_result(text: str) -> None:
+    dept, runner_up, top_score, why = route(router, text)
+    to_person = top_score < NOT_SURE or dept == "unclear"
+    if top_score < NOT_SURE:
+        st.metric("Next step", "Hand to a person")
+        st.markdown(
+            f"**Not sure.** Its best guess is **{dept}**, but the score is low, so a person "
+            "decides instead of the email landing in the wrong team."
+        )
+    elif dept == "unclear":
+        st.metric("Next step", "Hand to a person")
+        st.markdown("**A general question** with no team of its own, so a person answers it.")
     else:
-        dept, runner_up, top_score, why = route(router, text)
-        res_left, res_right = st.columns([1, 2])
-        res_left.metric("Send to", dept)
-        res_left.caption(f"Second choice: {runner_up}")
-        with res_right:
-            if why:
-                st.markdown("**Words that pushed it to " + dept + ":** " + ", ".join(f"`{w}`" for w in why))
-            if top_score < 0:
-                st.info("No department fits clearly, so this is the closest guess.")
-            if st.session_state.get("example_text") == text:
-                meant = st.session_state["meant_for"]
-                article = "an" if meant in ("hr", "unclear") else "a"
-                if meant == dept:
-                    st.markdown(f"**We wrote this as {article} {meant} email.** The model got it right ✓")
-                else:
-                    st.markdown(
-                        f"**We wrote this as {article} {meant} email.** The model got it wrong ✗: it sees "
-                        f"words it learned for {dept}. It learned from helpdesk tickets, not real "
-                        "customer mail, which is why the next step is testing on real email."
-                    )
+        st.metric("Next step", f"Forward to {dept}")
+        st.markdown(f"To `{dept}@{MAIL_DOMAIN}`")
+    if why:
+        st.markdown(f"**Words that point to {dept}:** " + ", ".join(f"`{w}`" for w in why))
+    st.caption(f"Second choice: {runner_up}. Shown here, not sent: sending through our mail server comes next.")
 
-st.divider()
-st.subheader("What's in the inbox")
-st.caption(
-    f"All {len(emails):,} emails in our dataset: three public Kaggle datasets, "
-    "cleaned. Only the IT support tickets come with a department label."
-)
+    if st.session_state.get("example_text") == text:
+        meant = st.session_state["meant_for"]
+        article = "an" if meant in ("hr", "unclear") else "a"
+        wrote = f"**We wrote this as {article} {meant} email.**"
+        if meant == dept and not to_person:
+            st.markdown(f"{wrote} Right team ✓")
+        elif meant == dept:
+            st.markdown(f"{wrote} Its guess was right, and a person checks it ✓")
+        elif to_person:
+            st.markdown(
+                f"{wrote} The model leaned to {dept}, a wrong guess, but it knew it was not sure, "
+                "so a person gets it instead of the wrong team ✓"
+            )
+        else:
+            st.markdown(
+                f"{wrote} Wrong team ✗: it sees words it learned for {dept}. It learned from "
+                "helpdesk tickets, not real customer mail, which is why the next step is real email."
+            )
 
-# --- Filters ------------------------------------------------------------------
-with st.expander("Filter the emails"):
-    f1, f2, f3 = st.columns([2, 2, 1])
-    sources = f1.multiselect(
-        "Where it came from", options=list(SOURCES), default=list(SOURCES), format_func=SOURCES.get
-    )
-    departments = f2.multiselect(
-        "Department",
-        options=DATA_DEPTS + [NO_LABEL],
-        default=DATA_DEPTS + [NO_LABEL],
-        help="'no department label' = spam and customer-support tickets, which have no reliable label.",
-    )
-    spam_choice = f3.radio("Spam", ["All", "Spam only", "Not spam"])
 
-view = emails[emails["source"].isin(sources) & emails["department"].isin(departments)]
-if spam_choice == "Spam only":
-    view = view[view["spam"] == 1]
-elif spam_choice == "Not spam":
-    view = view[view["spam"] == 0]
-labelled = view[view["department"] != NO_LABEL]
+route_tab, data_tab = st.tabs(["Route an email", "What's in the data"])
 
-# --- Metrics ------------------------------------------------------------------
-if view.empty:
-    st.warning("No emails match these filters.")
-    st.stop()
+# --- Try it -------------------------------------------------------------------
+with route_tab:
+    example_cols = st.columns(len(EXAMPLES) + 1)
+    example_cols[0].markdown("**Load an example:**")
+    for col, name in zip(example_cols[1:], EXAMPLES):
+        col.button(name, on_click=load_example, args=(name,), width="stretch")
 
-m1, m2, m3, m4 = st.columns(4)
-m1.metric("Emails", f"{len(view):,}", help=f"Out of {len(emails):,} in the dataset.")
-m2.metric("Spam", f"{view['spam'].mean():.1%}", help="Share of these emails that are spam.")
-m3.metric(
-    "With a department label",
-    f"{len(labelled):,}",
-    help="Only these can teach the model where an email goes.",
-)
-if labelled.empty:
-    m4.metric("Biggest department", "n/a")
-else:
-    top = labelled["department"].value_counts(normalize=True)
-    m4.metric(
-        f"Biggest department: {top.index[0]}",
-        f"{top.iloc[0]:.1%}",
-        help="Share of the labelled emails here. Sending everything there is the score to beat.",
+    form_col, result_col = st.columns([3, 2], gap="large")
+    with form_col:
+        st.text_input("Subject", key="subject", placeholder="e.g. Invoice for March is wrong")
+        st.text_area("Body", key="body", height=120, placeholder="Paste the email text here")
+        st.button("Route this email", type="primary", on_click=mark_routed)
+    with result_col, st.container(border=True):
+        text = current_text()
+        if st.session_state.get("routed_text") != text:
+            st.markdown("**The answer shows up here.**")
+            st.caption("Pick an example or paste an email, then press Route this email.")
+        elif not text.strip():
+            st.warning("Paste a subject or a body first.")
+        else:
+            show_result(text)
+
+with data_tab:
+    st.subheader("What's in the inbox")
+    st.caption(
+        f"All {len(emails):,} emails in our dataset: three public Kaggle datasets, "
+        "cleaned. Only the IT support tickets come with a department label."
     )
 
-# --- Charts -------------------------------------------------------------------
-left, right = st.columns(2)
+    # --- Filters ------------------------------------------------------------------
+    with st.expander("Filter the emails"):
+        f1, f2, f3 = st.columns([2, 2, 1])
+        sources = f1.multiselect(
+            "Where it came from", options=list(SOURCES), default=list(SOURCES), format_func=SOURCES.get
+        )
+        departments = f2.multiselect(
+            "Department",
+            options=DATA_DEPTS + [NO_LABEL],
+            default=DATA_DEPTS + [NO_LABEL],
+            help="'no department label' = spam and customer-support tickets, which have no reliable label.",
+        )
+        spam_choice = f3.radio("Spam", ["All", "Spam only", "Not spam"])
 
-with left:
-    st.subheader("Emails per department")
-    counts = (
-        labelled["department"].value_counts().reindex(DATA_DEPTS, fill_value=0)
-        .rename_axis("department").reset_index(name="emails")
+    view = emails[emails["source"].isin(sources) & emails["department"].isin(departments)]
+    if spam_choice == "Spam only":
+        view = view[view["spam"] == 1]
+    elif spam_choice == "Not spam":
+        view = view[view["spam"] == 0]
+    labelled = view[view["department"] != NO_LABEL]
+
+    # --- Metrics ------------------------------------------------------------------
+    if view.empty:
+        st.warning("No emails match these filters.")
+        st.stop()
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Emails", f"{len(view):,}", help=f"Out of {len(emails):,} in the dataset.")
+    m2.metric("Spam", f"{view['spam'].mean():.1%}", help="Share of these emails that are spam.")
+    m3.metric(
+        "With a department label",
+        f"{len(labelled):,}",
+        help="Only these can teach the model where an email goes.",
     )
     if labelled.empty:
-        st.caption("None of the emails in this filter has a department label.")
+        m4.metric("Biggest department", "n/a")
     else:
         top = labelled["department"].value_counts(normalize=True)
-        st.caption(
-            f"**{top.index[0].capitalize()} is {top.iloc[0]:.1%} of the labelled emails**, so the "
-            "model has few examples of the small departments."
-            + (f" No {', '.join(MISSING_DEPTS)} emails in the data yet." if MISSING_DEPTS else "")
+        m4.metric(
+            f"Biggest department: {top.index[0]}",
+            f"{top.iloc[0]:.1%}",
+            help="Share of the labelled emails here. Sending everything there is the score to beat.",
         )
-    bars = alt.Chart(counts).mark_bar(
-        color=BLUE, size=36, cornerRadiusTopLeft=4, cornerRadiusTopRight=4
-    ).encode(
-        x=alt.X("department:N", sort=DATA_DEPTS, title=None, axis=alt.Axis(labelAngle=0)),
-        y=alt.Y("emails:Q", title="Emails"),
-        tooltip=["department", alt.Tooltip("emails:Q", format=",")],
+
+    # --- Charts -------------------------------------------------------------------
+    left, right = st.columns(2)
+
+    with left:
+        st.subheader("Emails per department")
+        counts = (
+            labelled["department"].value_counts().reindex(DATA_DEPTS, fill_value=0)
+            .rename_axis("department").reset_index(name="emails")
+        )
+        if labelled.empty:
+            st.caption("None of the emails in this filter has a department label.")
+        else:
+            top = labelled["department"].value_counts(normalize=True)
+            st.caption(
+                f"**{top.index[0].capitalize()} is {top.iloc[0]:.1%} of the labelled emails**, so the "
+                "model has few examples of the small departments."
+                + (f" No {', '.join(MISSING_DEPTS)} emails in the data yet." if MISSING_DEPTS else "")
+            )
+        bars = alt.Chart(counts).mark_bar(
+            color=BLUE, size=36, cornerRadiusTopLeft=4, cornerRadiusTopRight=4
+        ).encode(
+            x=alt.X("department:N", sort=DATA_DEPTS, title=None, axis=alt.Axis(labelAngle=0)),
+            y=alt.Y("emails:Q", title="Emails"),
+            tooltip=["department", alt.Tooltip("emails:Q", format=",")],
+        )
+        labels = bars.mark_text(dy=-8, color="#52514e").encode(text=alt.Text("emails:Q", format=","))
+        st.altair_chart((bars + labels).properties(height=320), width="stretch")
+
+    with right:
+        st.subheader("Spam vs. real mail: length")
+        med = view.groupby("spam")["body_length"].median()
+        if {0, 1} <= set(med.index):
+            st.caption(
+                f"**Spam is shorter:** half of it is under {med[1]:.0f} characters, "
+                f"against {med[0]:.0f} for real mail."
+            )
+        else:
+            st.caption("Body length of the emails in this filter.")
+        hist = alt.Chart(view).mark_bar(cornerRadiusTopLeft=2, cornerRadiusTopRight=2).encode(
+            x=alt.X("body_length:Q", bin=alt.Bin(maxbins=40), title="Body length (characters)"),
+            y=alt.Y("count():Q", title="Emails"),
+            color=alt.Color(
+                "spam_label:N",
+                scale=alt.Scale(domain=["Not spam", "Spam"], range=[BLUE, ORANGE]),
+                legend=alt.Legend(title=None, orient="top"),
+            ),
+            row=alt.Row("spam_label:N", title=None, header=alt.Header(labelAngle=0, labelAlign="left")),
+            tooltip=["spam_label", alt.Tooltip("count():Q", title="emails", format=",")],
+        ).properties(height=120).resolve_scale(y="independent")
+        st.altair_chart(hist, width="stretch")
+
+    # --- Sample table ---------------------------------------------------------------
+    st.subheader("Sample of the cleaned data")
+    st.caption("First 50 emails in the current filter (rows are shuffled). Body cut to 150 characters.")
+    sample = view.head(50).assign(body=lambda d: d["body"].str.slice(0, 150))
+    st.dataframe(
+        sample[["id", "source", "from", "subject", "body", "spam", "department"]],
+        hide_index=True,
+        width="stretch",
     )
-    labels = bars.mark_text(dy=-8, color="#52514e").encode(text=alt.Text("emails:Q", format=","))
-    st.altair_chart((bars + labels).properties(height=320), width="stretch")
-
-with right:
-    st.subheader("Spam vs. real mail: length")
-    med = view.groupby("spam")["body_length"].median()
-    if {0, 1} <= set(med.index):
-        st.caption(
-            f"**Spam is shorter:** half of it is under {med[1]:.0f} characters, "
-            f"against {med[0]:.0f} for real mail."
-        )
-    else:
-        st.caption("Body length of the emails in this filter.")
-    hist = alt.Chart(view).mark_bar(cornerRadiusTopLeft=2, cornerRadiusTopRight=2).encode(
-        x=alt.X("body_length:Q", bin=alt.Bin(maxbins=40), title="Body length (characters)"),
-        y=alt.Y("count():Q", title="Emails"),
-        color=alt.Color(
-            "spam_label:N",
-            scale=alt.Scale(domain=["Not spam", "Spam"], range=[BLUE, ORANGE]),
-            legend=alt.Legend(title=None, orient="top"),
-        ),
-        row=alt.Row("spam_label:N", title=None, header=alt.Header(labelAngle=0, labelAlign="left")),
-        tooltip=["spam_label", alt.Tooltip("count():Q", title="emails", format=",")],
-    ).properties(height=120).resolve_scale(y="independent")
-    st.altair_chart(hist, width="stretch")
-
-# --- Sample table ---------------------------------------------------------------
-st.subheader("Sample of the cleaned data")
-st.caption("First 50 emails in the current filter (rows are shuffled). Body cut to 150 characters.")
-sample = view.head(50).assign(body=lambda d: d["body"].str.slice(0, 150))
-st.dataframe(
-    sample[["id", "source", "from", "subject", "body", "spam", "department"]],
-    hide_index=True,
-    width="stretch",
-)
-st.caption("Source: data/emails_clean.csv, built by scripts/build_dataset.py from three Kaggle datasets.")
+    st.caption("Source: data/emails_clean.csv, built by scripts/build_dataset.py from three Kaggle datasets.")
