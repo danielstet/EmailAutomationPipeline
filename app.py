@@ -16,10 +16,10 @@ from sklearn.svm import LinearSVC
 
 DATA_FILE = Path(__file__).parent / "data" / "emails_clean.csv"
 DEPARTMENTS = ["billing", "sales", "support", "hr", "marketing", "unclear"]
-NO_LABEL = "(no label)"
+NO_LABEL = "no department label"
 SOURCES = {
-    "multilang_tickets": "IT support tickets",
-    "spam_dataset": "Spam dataset",
+    "multilang_tickets": "IT support tickets (labelled)",
+    "spam_dataset": "Spam collection",
     "support_tickets": "Customer support tickets",
 }
 # Chart colours (validated categorical palette, slots 1 and 2).
@@ -87,36 +87,9 @@ def route(model, text: str):
 emails = load()
 labelled_all = emails[emails["department"] != NO_LABEL]
 router, router_scores, router_examples = train_router()
-
-# Baselines are fixed on the full dataset: they're the numbers M3 has to beat.
-majority_dept = labelled_all["department"].mode()[0]
-dept_baseline = (labelled_all["department"] == majority_dept).mean()
-spam_baseline = (emails["spam"] == 0).mean()
-
-# --- Sidebar filters ---------------------------------------------------------
-st.sidebar.header("Filters")
-sources = st.sidebar.multiselect(
-    "Source dataset",
-    options=list(SOURCES),
-    default=list(SOURCES),
-    format_func=SOURCES.get,
-)
-departments = st.sidebar.multiselect(
-    "Department",
-    options=DEPARTMENTS + [NO_LABEL],
-    default=DEPARTMENTS + [NO_LABEL],
-    help="'(no label)' = emails from sources without a reliable department label.",
-)
-spam_choice = st.sidebar.radio("Spam", ["All", "Spam only", "Not spam only"])
-
-view = emails[emails["source"].isin(sources) & emails["department"].isin(departments)]
-if spam_choice == "Spam only":
-    view = view[view["spam"] == 1]
-elif spam_choice == "Not spam only":
-    view = view[view["spam"] == 0]
-labelled = view[view["department"] != NO_LABEL]
-
-st.sidebar.caption(f"Showing {len(view):,} of {len(emails):,} emails")
+# Departments that actually have emails (marketing has none yet).
+DATA_DEPTS = [d for d in DEPARTMENTS if (labelled_all["department"] == d).any()]
+MISSING_DEPTS = [d for d in DEPARTMENTS if d not in DATA_DEPTS]
 
 # --- Header + result ----------------------------------------------------------
 s = router_scores
@@ -186,52 +159,77 @@ if st.session_state.get("routed"):
 
 st.divider()
 st.subheader("What's in the inbox")
+st.caption(
+    f"All {len(emails):,} emails in our dataset: three public Kaggle datasets, "
+    "cleaned. Only the IT support tickets come with a department label."
+)
+
+# --- Filters ------------------------------------------------------------------
+with st.expander("Filter the emails"):
+    f1, f2, f3 = st.columns([2, 2, 1])
+    sources = f1.multiselect(
+        "Where it came from", options=list(SOURCES), default=list(SOURCES), format_func=SOURCES.get
+    )
+    departments = f2.multiselect(
+        "Department",
+        options=DATA_DEPTS + [NO_LABEL],
+        default=DATA_DEPTS + [NO_LABEL],
+        help="'no department label' = spam and customer-support tickets, which have no reliable label.",
+    )
+    spam_choice = f3.radio("Spam", ["All", "Spam only", "Not spam"])
+
+view = emails[emails["source"].isin(sources) & emails["department"].isin(departments)]
+if spam_choice == "Spam only":
+    view = view[view["spam"] == 1]
+elif spam_choice == "Not spam":
+    view = view[view["spam"] == 0]
+labelled = view[view["department"] != NO_LABEL]
 
 # --- Metrics ------------------------------------------------------------------
 if view.empty:
     st.warning("No emails match these filters.")
     st.stop()
 
-top_share = labelled["department"].value_counts(normalize=True) if not labelled.empty else None
-m1, m2, m3, m4, m5 = st.columns(5)
-m1.metric(
-    "Spam rate",
-    f"{view['spam'].mean():.1%}",
-    help="KPI the operations manager checks first: how much of the inbox is junk.",
-)
-m2.metric("Emails", f"{len(view):,}")
+m1, m2, m3, m4 = st.columns(4)
+m1.metric("Emails", f"{len(view):,}", help=f"Out of {len(emails):,} in the dataset.")
+m2.metric("Spam", f"{view['spam'].mean():.1%}", help="Share of these emails that are spam.")
 m3.metric(
-    f"Largest department: {top_share.index[0]}" if top_share is not None else "Largest department",
-    f"{top_share.iloc[0]:.1%}" if top_share is not None else "n/a",
-    help="Share of the labelled emails in view that go to the biggest department.",
+    "With a department label",
+    f"{len(labelled):,}",
+    help="Only these can teach the model where an email goes.",
 )
-m4.metric(
-    "Baseline: department",
-    f"{dept_baseline:.1%}",
-    help=f"Always predict '{majority_dept}' (the most common class), on all "
-    f"{len(labelled_all):,} labelled emails. The M3 model must beat this.",
-)
-m5.metric(
-    "Baseline: spam",
-    f"{spam_baseline:.1%}",
-    help=f"Always predict 'not spam', on all {len(emails):,} emails. "
-    "The M3 spam filter must beat this.",
-)
+if labelled.empty:
+    m4.metric("Biggest department", "n/a")
+else:
+    top = labelled["department"].value_counts(normalize=True)
+    m4.metric(
+        f"Biggest department: {top.index[0]}",
+        f"{top.iloc[0]:.1%}",
+        help="Share of the labelled emails here. Sending everything there is the score to beat.",
+    )
 
 # --- Charts -------------------------------------------------------------------
 left, right = st.columns(2)
 
 with left:
-    st.subheader("Where should the email go?")
-    st.caption("Emails per department (labelled emails in the current filter).")
+    st.subheader("Emails per department")
     counts = (
-        labelled["department"].value_counts().reindex(DEPARTMENTS, fill_value=0)
+        labelled["department"].value_counts().reindex(DATA_DEPTS, fill_value=0)
         .rename_axis("department").reset_index(name="emails")
     )
+    if labelled.empty:
+        st.caption("None of the emails in this filter has a department label.")
+    else:
+        top = labelled["department"].value_counts(normalize=True)
+        st.caption(
+            f"**{top.index[0].capitalize()} is {top.iloc[0]:.1%} of the labelled emails**, so the "
+            "model has few examples of the small departments."
+            + (f" No {', '.join(MISSING_DEPTS)} emails in the data yet." if MISSING_DEPTS else "")
+        )
     bars = alt.Chart(counts).mark_bar(
         color=BLUE, size=36, cornerRadiusTopLeft=4, cornerRadiusTopRight=4
     ).encode(
-        x=alt.X("department:N", sort=DEPARTMENTS, title=None, axis=alt.Axis(labelAngle=0)),
+        x=alt.X("department:N", sort=DATA_DEPTS, title=None, axis=alt.Axis(labelAngle=0)),
         y=alt.Y("emails:Q", title="Emails"),
         tooltip=["department", alt.Tooltip("emails:Q", format=",")],
     )
@@ -239,8 +237,15 @@ with left:
     st.altair_chart((bars + labels).properties(height=320), width="stretch")
 
 with right:
-    st.subheader("Is spam different from real mail?")
-    st.caption("Distribution of email body length, spam vs. not spam.")
+    st.subheader("Spam vs. real mail: length")
+    med = view.groupby("spam")["body_length"].median()
+    if {0, 1} <= set(med.index):
+        st.caption(
+            f"**Spam is shorter:** half of it is under {med[1]:.0f} characters, "
+            f"against {med[0]:.0f} for real mail."
+        )
+    else:
+        st.caption("Body length of the emails in this filter.")
     hist = alt.Chart(view).mark_bar(cornerRadiusTopLeft=2, cornerRadiusTopRight=2).encode(
         x=alt.X("body_length:Q", bin=alt.Bin(maxbins=40), title="Body length (characters)"),
         y=alt.Y("count():Q", title="Emails"),
