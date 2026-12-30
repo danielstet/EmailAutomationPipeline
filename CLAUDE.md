@@ -17,7 +17,7 @@ automation → UI last.
 - **Jupyter** (`eda.ipynb`): the M2 deliverable, an EDA notebook on `data/emails_clean.csv` (four questions: column types, quality, distributions, correlation/leakage; a conclusion cell under every chart; insight + baselines at the top). Must pass Restart & Run All.
 - **scikit-learn** (`model.ipynb`): the M3 deliverable. Department model from `subject` + `body` only, on the 16,338 labelled rows, 80/20 stratified split, seed 42. Baseline, keyword rule (words picked from train only) and 3 TF-IDF models (Logistic Regression, Linear SVM, Complement Naive Bayes). The last cell writes the results as JSON into `docs/index.html` (the `m3-data` script block); never edit that block by hand. Must pass Restart & Run All.
 - **GitHub Pages** serves `docs/index.html` (from `main`, `/docs`). `docs/.nojekyll` stops Jekyll from building the MkDocs `.md` files; `mkdocs.yml` excludes `index.html`. The page's "chosen model" and "what we see" sections are written by the team, not by Claude.
-- **Streamlit** (`app.py`): the earlier M2 dashboard, no longer required (course update 24/11); it returns once there's a model to show
+- **Streamlit** (`app.py`): the app. Top: the M3 department model (trained at startup exactly as in `model.ipynb`, same split and seed, so its scores match the page), with a "try it" box and 5 seeded test-email examples. Below: the M2 data dashboard. No spam model or action step yet
 
 ## Data
 Unstructured email, not a fixed table. Each message is parsed into `from`,
@@ -87,7 +87,7 @@ forward, escalate).
 - `README.md`: M1 project definition (keep it short; details go in `docs/`)
 - `eda.ipynb`: M2 EDA notebook (run from the repo root)
 - `model.ipynb`: M3 model notebook (run from the repo root); results page `docs/index.html`
-- `app.py`: Streamlit dashboard (not part of M2 anymore); `requirements.txt` has pinned versions
+- `app.py`: Streamlit app (department model + data dashboard); `requirements.txt` has pinned versions
 - `data/`: data notes, the cleaned dataset and its histogram, small samples; raw Kaggle downloads are gitignored
 - `scripts/`: data preparation (`build_dataset.py`)
 - `mailserver/`: docker compose setup for the mail server; 6 test accounts (`inbox@`, `billing@`, `sales@`, `support@`, `hr@`, `marketing@` on `localmail.test`)

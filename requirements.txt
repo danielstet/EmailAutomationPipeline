@@ -8,7 +8,7 @@ notebook==7.6.*
 ipykernel==7.4.*
 scikit-learn==1.9.*
 
-# --- App (Streamlit dashboard, not part of M2; returns with the model) ---
+# --- App (app.py; also needs scikit-learn and pandas from above) ---
 streamlit==1.66.*
 
 # --- Data preparation (scripts/build_dataset.py) ---
